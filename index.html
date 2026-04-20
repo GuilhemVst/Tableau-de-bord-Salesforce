@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Disponibilités | Salesforce Dashboard</title>
+    
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    
+    <!-- Boxicons for icons -->
+    <link href='https://unpkg.com/boxicons@2.1.4/css/boxicons.min.css' rel='stylesheet'>
+    
+    <!-- Libraries -->
+    <script src="https://unpkg.com/xlsx/dist/xlsx.full.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    
+    <!-- Premium Styles -->
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+    <!-- Upload Screen -->
+    <div id="upload-screen">
+        <div class="glass upload-container" style="max-width: 800px;">
+            <h1>Salesforce <span>Insights</span></h1>
+            <p>Visualisez la disponibilité de vos équipes et croisez avec le Pipe commercial.</p>
+            
+            <div style="display: flex; gap: 1rem; margin-top: 2rem;">
+                <!-- Zone Ressources -->
+                <div class="drop-zone" id="drop-zone-res" style="flex: 1; padding: 2rem 1rem;" onclick="document.getElementById('file-res').click()">
+                    <i class='bx bx-user-pin' id="icon-res"></i>
+                    <h3 style="font-size: 1.1rem" id="title-res">1. Fichier Disponibilités</h3>
+                    <p style="margin-top: 0.5rem; font-size: 0.8rem; color: var(--text-muted);">(Requis)</p>
+                    <input type="file" id="file-res" class="file-input" accept=".xlsx, .xls, .xlsm, .csv">
+                </div>
+
+                <!-- Zone Pipe -->
+                <div class="drop-zone" id="drop-zone-pipe" style="flex: 1; padding: 2rem 1rem;" onclick="document.getElementById('file-pipe').click()">
+                    <i class='bx bx-line-chart' id="icon-pipe"></i>
+                    <h3 style="font-size: 1.1rem" id="title-pipe">2. Fichier Pipe</h3>
+                    <p style="margin-top: 0.5rem; font-size: 0.8rem; color: var(--text-muted);">(Optionnel)</p>
+                    <input type="file" id="file-pipe" class="file-input" accept=".xlsx, .xls, .xlsm, .csv">
+                </div>
+            </div>
+            
+            <button class="btn-upload" id="btn-generate-dash" style="width: 100%; font-size: 1.1rem; padding: 15px; margin-top: 2rem;" disabled>Générer le Tableau de Bord</button>
+            <p id="upload-status" style="margin-top: 1rem; color: var(--success); display: none;">Lecture du fichier en cours...</p>
+        </div>
+    </div>
+
+    <!-- Dashboard Screen -->
+    <div id="dashboard-screen">
+        <header class="dashboard-header">
+            <div style="display: flex; align-items: center;">
+               <h1>Tableau de Bord <span>Disponibilités</span> <span id="dash-month" style="font-size: 1.2rem; font-weight: 500; color: var(--text-muted); margin-left: 0.5rem;"></span></h1>
+            </div>
+            <div style="display: flex; gap: 1rem; align-items: center;">
+                <button class="btn-upload" style="margin-top: 0; background: rgba(255,255,255,0.1); color: var(--text-main);" onclick="shareApp()" title="Partager">
+                    <i class='bx bx-share-alt' style="font-size: 1.2rem; vertical-align: middle;"></i> Partager
+                </button>
+                <button class="btn-upload" style="margin-top: 0;" onclick="location.reload()">Nouveau Fichier</button>
+            </div>
+        </header>
+
+        <div id="kpi-grid" class="kpi-grid">
+            <div class="glass kpi-card">
+                <span class="kpi-title">Personnes Inactives / Sur le Banc</span>
+                <span class="kpi-value" id="kpi-inactive">0</span>
+                <span class="kpi-trend trend-down"><i class='bx bx-trending-down'></i> Indisponibles ce mois-ci</span>
+            </div>
+            <div class="glass kpi-card">
+                <span class="kpi-title">Taux d'Occupation (Moyenne)</span>
+                <span class="kpi-value" id="kpi-avg-occupation">0%</span>
+                <span class="kpi-trend trend-up"><i class='bx bx-bar-chart-alt-2'></i> Estimation</span>
+            </div>
+            <div class="glass kpi-card">
+                <span class="kpi-title">Total Ressources Scrutées</span>
+                <span class="kpi-value" id="kpi-total">0</span>
+                <span class="kpi-trend"><i class='bx bx-group'></i> Dans le fichier</span>
+            </div>
+        </div>
+
+        <div id="dashboard-content-top" class="dashboard-content">
+            <div id="repartition-chart-container" class="glass chart-container">
+                <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 1.5rem;">
+                    <h3 class="chart-title" style="margin-bottom:0;">Répartition Globale</h3>
+                    <button onclick="downloadChart('availabilityChart', 'repartition_globale')" class="ai-close-btn" style="font-size: 1.2rem; cursor: pointer;" title="Télécharger le graphique"><i class='bx bx-camera'></i></button>
+                </div>
+                <div style="flex: 1; position: relative;">
+                    <canvas id="availabilityChart"></canvas>
+                </div>
+            </div>
+            
+            <div id="table-container" class="glass table-container">
+                <h3 class="chart-title">Ressources Inactives ou Disponibles</h3>
+                <table id="inactive-table">
+                    <thead>
+                        <tr>
+                            <th>Nom</th>
+                            <th>Rôle/Statut</th>
+                            <th>Disponibilité</th>
+                        </tr>
+                    </thead>
+                    <tbody id="inactive-table-body">
+                        <!-- Filled by JS -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div id="role-chart-container" class="glass chart-container" style="margin-top: 1.5rem; min-height: 350px;">
+            <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 1.5rem;">
+                <h3 class="chart-title" style="margin-bottom:0;">Effectifs (Actif / Inactif) par Rôle</h3>
+                <button onclick="downloadChart('roleChart', 'effectifs_par_role')" class="ai-close-btn" style="font-size: 1.2rem; cursor: pointer;" title="Télécharger le graphique"><i class='bx bx-camera'></i></button>
+            </div>
+            <div style="flex: 1; position: relative;">
+                <canvas id="roleChart"></canvas>
+            </div>
+        </div>
+
+        <div id="forecast-chart-container" class="glass chart-container" style="margin-top: 1.5rem; margin-bottom: 2rem; min-height: 350px;">
+            <div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 1.5rem;">
+                <h3 class="chart-title" style="margin-bottom:0;">Prévision de l'Activité (Évolution de l'effectif)</h3>
+                <button onclick="downloadChart('forecastChart', 'prevision_activite')" class="ai-close-btn" style="font-size: 1.2rem; cursor: pointer;" title="Télécharger le graphique"><i class='bx bx-camera'></i></button>
+            </div>
+            <div style="flex: 1; position: relative;">
+                <canvas id="forecastChart"></canvas>
+            </div>
+        </div>
+
+        <!-- Dynamic AI Charts Area -->
+        <div id="dynamic-charts-area" class="dashboard-content" style="margin-top: 1.5rem; margin-bottom: 2rem; display: flex; flex-wrap: wrap; gap: 1.5rem;">
+            <!-- New charts generated by AI will be appended here -->
+        </div>
+    </div>
+
+    <!-- AI Chat UI -->
+    <button id="ai-chat-btn" class="ai-chat-btn">
+        <i class='bx bx-bot'></i>
+    </button>
+
+    <div id="ai-chat-panel" class="glass ai-chat-panel">
+        <div class="ai-chat-header">
+            <div class="ai-title">
+                <i class='bx bx-bot' style="font-size: 1.2rem; color: var(--accent-primary);"></i> 
+                <span>IA Assistant</span>
+            </div>
+            <button id="ai-close-btn" class="ai-close-btn"><i class='bx bx-x'></i></button>
+        </div>
+        <div id="ai-chat-messages" class="ai-chat-messages">
+            <div class="ai-message assistant">
+                Bonjour ! Je suis votre IA. Je peux modifier les couleurs, ou filtrer les données du tableau de bord. Que souhaitez-vous faire ?
+            </div>
+        </div>
+        <div class="ai-chat-input-area">
+            <input type="text" id="ai-chat-input" placeholder="Ex: Mets le thème en rouge" autocomplete="off" />
+            <button id="ai-chat-send"><i class='bx bx-send'></i></button>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+    <script src="ai-chat.js"></script>
+</body>
+</html>
